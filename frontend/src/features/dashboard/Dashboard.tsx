@@ -2,6 +2,7 @@ import { useMemo, useEffect, useState } from 'react';
 import { useTelemetryStore } from '../../store/useTelemetryStore';
 import { SensorCard } from '../../components/SensorCard';
 import { fetchLatestDiseaseResult, runDiseaseDetection, type DiseaseDetectionResult } from '../../services/api';
+import { useAuthStore } from '../../store/useAuthStore';
 import {
   Thermometer, Wind, Droplets, Battery, Gauge, FlaskConical, Camera, AlertTriangle, Loader2,
 } from 'lucide-react';
@@ -18,7 +19,9 @@ const getStatus = (val: number | undefined, min: number, max: number, critMin: n
 
 export default function DashboardPage() {
   const { latestData, history } = useTelemetryStore();
+  const token = useAuthStore(state => state.token);
   const [diseaseResult, setDiseaseResult] = useState<DiseaseDetectionResult | null>(null);
+  const [annotatedImageUrl, setAnnotatedImageUrl] = useState<string | null>(null);
   const [capturing, setCapturing] = useState(false);
 
   const g = (k1: string, k2: string) => latestData?.[k1] ?? latestData?.[k2];
@@ -46,6 +49,44 @@ export default function DashboardPage() {
     return () => { mounted = false; window.clearInterval(interval); };
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    let objectUrl: string | null = null;
+
+    const loadAnnotatedImage = async () => {
+      if (!diseaseResult || !token) {
+        setAnnotatedImageUrl(null);
+        return;
+      }
+
+      try {
+        const imageEndpoint = diseaseResult.imageUrl.startsWith('http')
+          ? diseaseResult.imageUrl
+          : `${API_BASE}${diseaseResult.imageUrl}`;
+        const response = await fetch(`${imageEndpoint}?t=${encodeURIComponent(diseaseResult.capturedAt)}`, {
+          headers: { Authorization: `Bearer ${token}` },
+          cache: 'no-store',
+        });
+        if (!response.ok) throw new Error(`Image request failed (${response.status})`);
+        const blob = await response.blob();
+        if (!active) return;
+        objectUrl = URL.createObjectURL(blob);
+        setAnnotatedImageUrl(objectUrl);
+      } catch (error) {
+        if (active) {
+          setAnnotatedImageUrl(null);
+          console.error('Failed to load annotated leaf-disease image:', error);
+        }
+      }
+    };
+
+    void loadAnnotatedImage();
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [diseaseResult, token]);
+
   const trends = useMemo(() => ({
     waterTemp: history.map(h => h.water_temperature ?? h.water_temp).filter(v => v !== undefined),
     airTemp: history.map(h => h.air_temperature ?? h.air_temp).filter(v => v !== undefined),
@@ -70,7 +111,6 @@ export default function DashboardPage() {
   };
 
   const topDetection = diseaseResult?.detections[0];
-  const imageUrl = diseaseResult ? `${API_BASE}${diseaseResult.imageUrl}?t=${encodeURIComponent(diseaseResult.capturedAt)}` : null;
 
   return (
     <div>
@@ -104,7 +144,7 @@ export default function DashboardPage() {
             <p>Alert threshold: {diseaseResult ? `${Math.round(diseaseResult.alertThreshold * 100)}%` : '70%'}</p>
             {diseaseResult && <p>{diseaseResult.detections.length} detection(s)</p>}
           </div>
-          {imageUrl && <img className="disease-preview" src={imageUrl} alt="Latest camera capture with model detections annotated" />}
+          {annotatedImageUrl && <img className="disease-preview" src={annotatedImageUrl} alt="Latest camera capture with model detections annotated" />}
         </div>
       </section>
 
