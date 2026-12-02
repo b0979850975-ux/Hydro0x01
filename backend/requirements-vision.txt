@@ -1,0 +1,5 @@
+# Raspberry Pi leaf-disease vision requirements.
+# Install in the Python environment selected by DISEASE_PYTHON.
+ultralytics>=8.3,<9
+opencv-python-headless>=4.8
+PyYAML>=6.0
