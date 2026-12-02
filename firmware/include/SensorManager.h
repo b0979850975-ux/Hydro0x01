@@ -15,6 +15,7 @@
 #include "sensor/IEnvSensor.h"
 #include "sensor/I2CBusManager.h"
 #include "config.h"
+#include "KalmanFilter1D.h"
 
 /** Last-cycle health for MQTT /sensors/status (updated in readAll). */
 struct SensorHealthEntry {
@@ -72,7 +73,7 @@ public:
      */
     bool validateReading(float value, float min, float max);
 
-    /*void calculateTankVolume(float distance, float &litres, float &percent);*/
+    /*void calculateTankVolume(float rawDistance, float &litres, float &percent);*/
 
     /**
      * @brief Get sensor health status
@@ -104,6 +105,15 @@ private:
     
     IEnvSensor* envSensor;
     I2CBusManager i2cBus;
+    
+    // Independent filters ensure each physical measurement maintains its own state.
+    KalmanFilter1D waterTemperatureFilter;
+    KalmanFilter1D phFilter;
+    KalmanFilter1D ecFilter;
+    KalmanFilter1D reservoirDistanceFilter;
+    KalmanFilter1D airTemperatureFilter;
+    KalmanFilter1D humidityFilter;
+    KalmanFilter1D pressureFilter;
     
     // State tracking
     uint8_t errorCount;

@@ -270,48 +270,53 @@ bool SensorManager::readWaterTemperature(float &temp) {
         delay(10);
     }
     
-    temp = ds18b20.getTempCByIndex(0);
-    
-    if (temp == DEVICE_DISCONNECTED_C || !validateReading(temp, WATER_TEMP_MIN, WATER_TEMP_MAX)) {
-        LOG_ERROR("Invalid water temperature reading: %.2f", temp);
+    const float rawTemp = ds18b20.getTempCByIndex(0);
+    if (rawTemp == DEVICE_DISCONNECTED_C || !validateReading(rawTemp, WATER_TEMP_MIN, WATER_TEMP_MAX)) {
+        LOG_ERROR("Invalid water temperature reading: %.2f", rawTemp);
         temp = NAN;
         return false;
     }
     
-    LOG_VERBOSE("Water temp: %.2f °C", temp);
+    temp = waterTemperatureFilter.update(rawTemp);
+    LOG_VERBOSE("Water temp: %.2f °C (raw %.2f °C)", temp, rawTemp);
     return true;
 }
 
 bool SensorManager::readAirConditions(float &temp, float &humidity, float &pressure) {
+    temp = humidity = pressure = NAN;
     if (!envSensor) return false;
     
-    float t = NAN, h = NAN, p = NAN;
-    
-    if (!envSensor->read(t, h, p)) {
+    float rawTemp = NAN, rawHumidity = NAN, rawPressure = NAN;
+    if (!envSensor->read(rawTemp, rawHumidity, rawPressure)) {
         LOG_ERROR("Environmental sensor (%s) read failed", envSensor->getName());
         return false;
     }
     
-    // Assign values
-    temp = t;
-    humidity = h;
-    pressure = p;
-    
     bool valid = true;
-    
-    if (!isnan(temp) && !validateReading(temp, AIR_TEMP_MIN, AIR_TEMP_MAX)) {
-        LOG_WARN("Invalid temp reading: %.2f", temp);
+    if (!validateReading(rawTemp, AIR_TEMP_MIN, AIR_TEMP_MAX)) {
+        LOG_WARN("Invalid temp reading: %.2f", rawTemp);
         valid = false;
     }
-    
-    if (envSensor->hasHumidity() && !isnan(humidity) && !validateReading(humidity, HUMIDITY_MIN, HUMIDITY_MAX)) {
-        LOG_WARN("Invalid humidity reading: %.2f", humidity);
-        valid = false;
+    if (valid) {
+        temp = airTemperatureFilter.update(rawTemp);
     }
     
-    if (envSensor->hasPressure() && !isnan(pressure) && !validateReading(pressure, PRESSURE_MIN, PRESSURE_MAX)) {
-        LOG_WARN("Invalid pressure reading: %.2f", pressure);
-        valid = false;
+    if (envSensor->hasHumidity()) {
+        if (!validateReading(rawHumidity, HUMIDITY_MIN, HUMIDITY_MAX)) {
+            LOG_WARN("Invalid humidity reading: %.2f", rawHumidity);
+            valid = false;
+        } else {
+            humidity = humidityFilter.update(rawHumidity);
+        }
+    }
+    
+    if (envSensor->hasPressure()) {
+        if (!validateReading(rawPressure, PRESSURE_MIN, PRESSURE_MAX)) {
+            LOG_WARN("Invalid pressure reading: %.2f", rawPressure);
+            valid = false;
+        } else {
+            pressure = pressureFilter.update(rawPressure);
+        }
     }
     
     LOG_VERBOSE("Air: %.2f °C, %.2f %%, %.2f hPa", temp, humidity, pressure);
@@ -326,19 +331,21 @@ bool SensorManager::readWaterLevel(uint16_t &level) {
 }
 
 bool SensorManager::readReservoirDistance(float &distance) {
-    distance = readUltrasonic();
+    const float rawDistance = readUltrasonic();
     
-    if (distance < 0 || distance > ULTRASONIC_MAX_DISTANCE) {
-        LOG_ERROR("Invalid ultrasonic reading: %.2f cm", distance);
+    if (!isfinite(rawDistance) || rawDistance < 0 || rawDistance > ULTRASONIC_MAX_DISTANCE) {
+        LOG_ERROR("Invalid ultrasonic reading: %.2f cm", rawDistance);
         distance = -1;
         return false;
     }
-    else if (ULTRASONIC_SENSOR_TYPE == ULTRASONIC_JSN_SR04T && distance < 20) {
-        LOG_WARN("JSN-SR04T reading out of range: %.2f cm", distance);
+    else if (ULTRASONIC_SENSOR_TYPE == ULTRASONIC_JSN_SR04T && rawDistance < 20) {
+        LOG_WARN("JSN-SR04T reading out of range: %.2f cm", rawDistance);
+        distance = -1;
         return false;
     }
     
-    LOG_VERBOSE("Reservoir distance: %.2f cm", distance);
+    distance = reservoirDistanceFilter.update(rawDistance);
+    LOG_VERBOSE("Reservoir distance: %.2f cm (raw %.2f cm)", distance, rawDistance);
     return true;
 }
 
@@ -364,13 +371,14 @@ bool SensorManager::readPH(float &ph) {
     #ifdef PIN_PH_SENSOR
         uint16_t raw = readAnalogFiltered(PIN_PH_SENSOR);
         float V = adcPinToVoltage(raw);
-        ph = sysConfig.phSlope * V + sysConfig.phOffset;
-        if (!validateReading(ph, PH_MIN, PH_MAX)) {
-            LOG_WARN("pH out of range: %.2f (%.3f V)", ph, V);
+        const float rawPh = sysConfig.phSlope * V + sysConfig.phOffset;
+        if (!validateReading(rawPh, PH_MIN, PH_MAX)) {
+            LOG_WARN("pH out of range: %.2f (%.3f V)", rawPh, V);
             ph = NAN;
             return false;
         }
-        LOG_VERBOSE("pH: %.2f (%.3f V)", ph, V);
+        ph = phFilter.update(rawPh);
+        LOG_VERBOSE("pH: %.2f (raw %.2f, %.3f V)", ph, rawPh, V);
         return true;
     #else
         ph = 7.0f;
@@ -394,13 +402,13 @@ bool SensorManager::readEC(float &ec, float waterTempC) {
                 ecMeas = ecMeas / denom;
             }
         }
-        ec = ecMeas;
-        if (!validateReading(ec, EC_MIN, EC_MAX)) {
-            LOG_WARN("EC out of range: %.3f mS/cm (%.3f V)", ec, V);
+        if (!validateReading(ecMeas, EC_MIN, EC_MAX)) {
+            LOG_WARN("EC out of range: %.3f mS/cm (%.3f V)", ecMeas, V);
             ec = NAN;
             return false;
         }
-        LOG_VERBOSE("EC: %.3f mS/cm (%.3f V)", ec, V);
+        ec = ecFilter.update(ecMeas);
+        LOG_VERBOSE("EC: %.3f mS/cm (raw %.3f, %.3f V)", ec, ecMeas, V);
         return true;
     #else
         ec = 1.5f;
@@ -510,7 +518,7 @@ float SensorManager::mapBatteryVoltage(uint16_t adcValue) {
 }
 
 bool SensorManager::validateReading(float value, float min, float max) {
-    return !isnan(value) && value >= min && value <= max;
+    return isfinite(value) && value >= min && value <= max;
 }
 
 
