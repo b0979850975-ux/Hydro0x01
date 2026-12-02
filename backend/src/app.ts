@@ -50,8 +50,8 @@ export const buildApp = async () => {
   await app.register(influxPlugin);
 
   await initMqtt();
-  app.ready((err) => {
-    if (!err) setIoInstance(app.io);
+  app.addHook("onReady", async () => {
+    setIoInstance(app.io);
   });
 
   await authGuard(app);

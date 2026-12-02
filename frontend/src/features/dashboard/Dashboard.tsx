@@ -1,14 +1,12 @@
 import { useMemo, useEffect, useState } from 'react';
 import { useTelemetryStore } from '../../store/useTelemetryStore';
 import { SensorCard } from '../../components/SensorCard';
-import { fetchLatestDiseaseResult, runDiseaseDetection, type DiseaseDetectionResult } from '../../services/api';
+import { API_BASE, fetchLatestDiseaseResult, runDiseaseDetection, type DiseaseDetectionResult } from '../../services/api';
 import { useAuthStore } from '../../store/useAuthStore';
 import {
   Thermometer, Wind, Droplets, Battery, Gauge, FlaskConical, Camera, AlertTriangle, Loader2,
 } from 'lucide-react';
 import { toast } from 'sonner';
-
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 
 const getStatus = (val: number | undefined, min: number, max: number, critMin: number, critMax: number) => {
   if (val === undefined || isNaN(val)) return 'unknown' as const;

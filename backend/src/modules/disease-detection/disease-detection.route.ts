@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
 import { ZodTypeProvider } from 'fastify-type-provider-zod'
+import { z } from 'zod'
 import { validateEnv } from '../../config/env.js'
 import { getLatestDiseaseResult, readLatestDiseaseImage, runDiseaseInference } from '../../services/leaf-disease.service.js'
 

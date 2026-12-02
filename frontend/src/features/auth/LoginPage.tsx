@@ -15,13 +15,23 @@ export default function LoginPage() {
   const setAuth = useAuthStore(state => state.setAuth);
 
   useEffect(() => {
-    // Check if there are no users, if so redirect to setup
+    let active = true
+
     checkSetupRequired()
-      .then(hasUsers => {
-        if (!hasUsers) navigate('/setup');
+      .then(setupRequired => {
+        if (!active) return
+        if (setupRequired) navigate('/setup', { replace: true });
         else setCheckingSetup(false);
       })
-      .catch(() => setCheckingSetup(false)); // Assume users exist on error
+      .catch((error: unknown) => {
+        if (!active) return
+        setCheckingSetup(false);
+        toast.error(error instanceof Error ? error.message : 'Could not check server setup');
+      });
+
+    return () => {
+      active = false
+    }
   }, [navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -48,7 +58,18 @@ export default function LoginPage() {
   if (checkingSetup) {
     return (
       <div style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-app)' }}>
-        <Loader2 className="animate-spin" size={32} style={{ color: 'var(--cyan)' }} />
+        <div
+          role="status"
+          aria-label="Checking setup"
+          className="animate-spin"
+          style={{
+            width: 32,
+            height: 32,
+            border: '3px solid var(--border-default)',
+            borderTopColor: 'var(--cyan)',
+            borderRadius: '50%',
+          }}
+        />
       </div>
     );
   }

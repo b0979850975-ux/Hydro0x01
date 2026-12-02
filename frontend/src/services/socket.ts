@@ -3,7 +3,7 @@ import { io, Socket } from 'socket.io-client';
 import { useTelemetryStore } from '../store/useTelemetryStore';
 import { useSystemStore } from '../store/useSystemStore';
 
-const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'http://localhost:3000';
+const SOCKET_URL = import.meta.env.VITE_SOCKET_URL?.trim() || window.location.origin;
 
 class SocketService {
   public socket: Socket | null = null;

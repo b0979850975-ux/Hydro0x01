@@ -1,6 +1,6 @@
 import { useAuthStore } from '../store/useAuthStore';
 
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+export const API_BASE = import.meta.env.VITE_API_URL?.trim() || '';
 
 export async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const url = `${API_BASE}${endpoint}`;
@@ -23,10 +23,12 @@ export async function request<T>(endpoint: string, options: RequestInit = {}): P
 export const login = (username: string, password: string) => request<any>('/api/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) });
 export const setupAdmin = (username: string, password: string) => request<any>('/api/auth/setup', { method: 'POST', body: JSON.stringify({ username, password }) });
 export const checkSetupRequired = async () => {
-  try {
-    const res = await fetch(`${API_BASE}/api/auth/setup-status`).then(res => res.json());
-    return !res.setupRequired;
-  } catch { return true; }
+  const response = await fetch(`${API_BASE}/api/auth/setup-status`);
+  if (!response.ok) {
+    throw new Error(`Could not check setup status (${response.status})`);
+  }
+  const result: { setupRequired: boolean } = await response.json();
+  return result.setupRequired;
 };
 
 export const fetchDevices = () => request<any[]>('/api/devices');

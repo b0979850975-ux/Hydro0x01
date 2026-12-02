@@ -1,12 +1,10 @@
 import { useState } from 'react';
 import { useSystemStore } from '../../store/useSystemStore';
-import { controlPump, controlMode, sendEnvCommand } from '../../services/api';
+import { API_BASE, controlPump, controlMode, sendEnvCommand } from '../../services/api';
 import { toast } from 'sonner';
 import {
   Power, Fan, Sun, Droplets, Settings2, Loader2,
 } from 'lucide-react';
-
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 
 export default function ControlsPage() {
   const { selectedDevice, status } = useSystemStore();
