@@ -1,0 +1,4 @@
+# Install this line with `crontab -e` for the user running the backend.
+# Runs at 07:00, 09:00, 11:00, 13:00, 15:00, 17:00 and 19:00 local time.
+# Configure the key at /etc/hydroponic-one/disease-detection-api-key (mode 0600).
+0 7-19/2 * * * /bin/bash /path/to/Hydro0x01/deploy/raspberry-pi/run-leaf-disease-inference.sh >> /var/log/hydro-leaf-disease-cron.log 2>&1

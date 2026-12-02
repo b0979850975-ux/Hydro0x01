@@ -13,8 +13,10 @@ import { telemetryRoutes } from "./modules/telemetry/telemetry.route.js";
 import { systemRoutes } from "./modules/system/system.route.js";
 import { configRoutes } from "./modules/config/config.route.js";
 import { sensorsRoutes } from "./modules/sensors/sensors.route.js";
+import { diseaseDetectionRoutes } from "./modules/disease-detection/disease-detection.route.js";
 import { authRoutes } from "./modules/auth/auth.route.js";
 import { initMqtt } from "./services/mqtt.service.js";
+import { closeDiseaseInference, startDiseaseInference } from "./services/leaf-disease.service.js";
 import { setIoInstance } from "./sockets/socket.js";
 import { authGuard } from "./hooks/auth.guard.js";
 import { validateEnv } from "./config/env.js";
@@ -42,35 +44,29 @@ export const buildApp = async () => {
     methods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
   });
 
-  // Register JWT
-  await app.register(fastifyJwt, {
-    secret: env.JWT_SECRET
-  });
-
-  // Register core plugins
+  await app.register(fastifyJwt, { secret: env.JWT_SECRET });
   await app.register(socketPlugin);
   await app.register(prismaPlugin);
   await app.register(influxPlugin);
 
-  // Initialize standalone port
   await initMqtt();
   app.ready((err) => {
-    if (!err) {
-      setIoInstance(app.io);
-    }
+    if (!err) setIoInstance(app.io);
   });
 
-  // Apply Auth Guard and Register modules
   await authGuard(app);
   await app.register(authRoutes);
   await app.register(telemetryRoutes);
   await app.register(systemRoutes);
   await app.register(configRoutes);
   await app.register(sensorsRoutes);
+  await app.register(diseaseDetectionRoutes);
 
-  app.get("/health", async () => {
-    return { status: "ok", timestamp: new Date().toISOString() };
-  });
+  // Load the model at startup when installed. Keep the rest of the API usable
+  // when model files/dependencies are absent; inference endpoints then return 503.
+  await startDiseaseInference();
+  app.addHook('onClose', async () => closeDiseaseInference());
 
+  app.get("/health", async () => ({ status: "ok", timestamp: new Date().toISOString() }));
   return app;
 };
